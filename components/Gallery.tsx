@@ -1,13 +1,27 @@
 'use client'
 
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { Coffee } from 'lucide-react'
 import { CoffeeLog } from '@/lib/types'
 import CoffeeCard from './CoffeeCard'
 import CoffeeModal from './CoffeeModal'
+import { useRouter } from 'next/navigation'
 
 export default function Gallery({ logs }: { logs: CoffeeLog[] }) {
   const [selected, setSelected] = useState<CoffeeLog | null>(null)
+  const router = useRouter()
+
+  useEffect(() => {
+    try {
+      // Only refresh once per browser session to avoid refresh loops
+      if (!sessionStorage.getItem('galleryRefreshed')) {
+        sessionStorage.setItem('galleryRefreshed', '1')
+        router.refresh()
+      }
+    } catch (e) {
+      // ignore (sessionStorage may be unavailable)
+    }
+  }, [router])
 
   if (logs.length === 0) {
     return (

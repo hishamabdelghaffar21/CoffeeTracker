@@ -1,6 +1,7 @@
-'use client'
+"use client"
 
 import { useState, useRef, FormEvent, ChangeEvent } from 'react'
+import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import {
   Coffee, Trash2, Film, Plus, LogIn, Loader2,
@@ -48,7 +49,7 @@ const EMPTY_FORM: FormState = {
   region: '',
   processing_method: '',
   notes: '',
-  rating: 0,
+  rating: 1,
   drink_type: '',
   temperature: '',
   brew_location_type: 'Coffee Shop',
@@ -86,6 +87,7 @@ const labelCls = 'block text-xs font-medium text-gray-500 mb-1'
 
 // ── Page ──────────────────────────────────────────────────────
 export default function AdminPage() {
+  const router = useRouter()
   const [password, setPassword] = useState('')
   const [authError, setAuthError] = useState('')
   const [isAuthenticated, setIsAuthenticated] = useState(false)
@@ -253,9 +255,15 @@ export default function AdminPage() {
       } else {
         setLogs(l => [updatedLog, ...l])
       }
+      try { router.refresh() } catch (e) {}
       setEditingId(null)
       setOriginalMediaUrls(null)
-      setForm(EMPTY_FORM)
+      try {
+        if (form.imagePreview && form.imagePreview.startsWith && form.imagePreview.startsWith('blob:')) {
+          URL.revokeObjectURL(form.imagePreview)
+        }
+      } catch (e) {}
+      setForm({ ...EMPTY_FORM })
       if (fileRef.current) fileRef.current.value = ''
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Something went wrong')

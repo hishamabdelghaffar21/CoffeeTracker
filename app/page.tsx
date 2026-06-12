@@ -1,4 +1,6 @@
 import { createClient } from '@supabase/supabase-js'
+export const dynamic = 'force-dynamic'
+export const fetchCache = 'force-no-store'
 import { Coffee } from 'lucide-react'
 import Gallery from '@/components/Gallery'
 import { CoffeeLog } from '@/lib/types'

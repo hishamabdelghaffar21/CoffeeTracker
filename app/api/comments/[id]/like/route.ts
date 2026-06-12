@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase-server'
 
 async function incrementLikes(commentId: string) {
@@ -39,7 +40,11 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     }
 
     const data = await incrementLikes(commentId)
-    return NextResponse.json(data)
+      try {
+        revalidatePath('/')
+        revalidatePath('/admin')
+      } catch (e) {}
+      return NextResponse.json(data)
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : 'Unable to process request' }, { status: 500 })
   }

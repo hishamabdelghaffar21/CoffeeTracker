@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase-server'
 
 function isAuthorized(req: NextRequest) {
@@ -23,6 +24,9 @@ export async function DELETE(
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
-
+  try {
+    revalidatePath('/')
+    revalidatePath('/admin')
+  } catch (e) {}
   return new NextResponse(null, { status: 204 })
 }

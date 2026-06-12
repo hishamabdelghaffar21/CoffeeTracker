@@ -18,7 +18,7 @@ export default function CoffeeCard({ log, onClick }: Props) {
   const roastClass = ROAST_COLORS[log.roast] ?? 'bg-gray-100 text-gray-700'
   const mediaUrls = log.media_urls?.length ? log.media_urls : log.image_url ? [log.image_url] : []
   const thumbnailUrl = mediaUrls[0]
-  const displayRating = log.rating != null ? (log.rating <= 5 ? log.rating * 2 : log.rating) : 0
+  const displayRating = log.rating != null ? log.rating : 0
 
   return (
     <button

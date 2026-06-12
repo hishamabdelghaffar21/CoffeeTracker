@@ -1,4 +1,7 @@
+export const dynamic = 'force-dynamic';
+
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase-server'
 
 function isAuthorized(req: NextRequest) {
@@ -61,5 +64,13 @@ export async function POST(req: NextRequest) {
       { status: 500 }
     )
   }
+  // Revalidate cached pages so the public gallery and admin list update immediately
+  try {
+    revalidatePath('/')
+    revalidatePath('/admin')
+  } catch (e) {
+    // ignore revalidation errors
+  }
+
   return NextResponse.json(data, { status: 201 })
 }

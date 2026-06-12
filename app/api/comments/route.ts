@@ -1,4 +1,7 @@
+export const dynamic = 'force-dynamic';
+
 import { NextRequest, NextResponse } from 'next/server'
+import { revalidatePath } from 'next/cache'
 import { createServiceClient } from '@/lib/supabase-server'
 
 export async function GET(req: NextRequest) {
@@ -64,6 +67,11 @@ export async function POST(req: NextRequest) {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 })
   }
+
+  try {
+    revalidatePath('/')
+    revalidatePath('/admin')
+  } catch (e) {}
 
   return NextResponse.json(data, { status: 201 })
 }
