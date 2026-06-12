@@ -4,10 +4,10 @@ import { useState, useRef, FormEvent, ChangeEvent } from 'react'
 import Link from 'next/link'
 import {
   Coffee, Trash2, Film, Plus, LogIn, Loader2,
-  ArrowLeft, Star, Bean, CupSoda, MapPin,
+  ArrowLeft, Bean, CupSoda, MapPin, Pencil,
 } from 'lucide-react'
-import StarRating from '@/components/StarRating'
-import { CoffeeLog } from '@/lib/types'
+import CoffeeBeanRating from '@/components/CoffeeBeanRating'
+import { CoffeeLog, Comment } from '@/lib/types'
 
 // ── Constants ────────────────────────────────────────────────
 const PROCESSING_METHODS = ['Natural', 'Washed', 'Honey', 'Anaerobic', 'Experimental']
@@ -33,10 +33,11 @@ interface FormState {
   notes: string
   rating: number
   drink_type: string
+  temperature: string
   brew_location_type: string
   location_name: string
   location_link: string
-  imageFile: File | null
+  imageFiles: File[]
   imagePreview: string | null
 }
 
@@ -49,10 +50,11 @@ const EMPTY_FORM: FormState = {
   notes: '',
   rating: 0,
   drink_type: '',
+  temperature: '',
   brew_location_type: 'Coffee Shop',
   location_name: '',
   location_link: '',
-  imageFile: null,
+  imageFiles: [],
   imagePreview: null,
 }
 
@@ -88,6 +90,9 @@ export default function AdminPage() {
   const [authError, setAuthError] = useState('')
   const [isAuthenticated, setIsAuthenticated] = useState(false)
   const [logs, setLogs] = useState<CoffeeLog[]>([])
+  const [comments, setComments] = useState<Comment[]>([])
+  const [editingId, setEditingId] = useState<string | null>(null)
+  const [originalMediaUrls, setOriginalMediaUrls] = useState<string[] | null>(null)
   const [form, setForm] = useState<FormState>(EMPTY_FORM)
   const [submitting, setSubmitting] = useState(false)
   const [formError, setFormError] = useState('')
@@ -110,6 +115,7 @@ export default function AdminPage() {
       pwRef.current = password
       setIsAuthenticated(true)
       loadLogs()
+      loadComments()
     } else {
       setAuthError('Incorrect password')
     }
@@ -120,13 +126,62 @@ export default function AdminPage() {
     if (res.ok) setLogs(await res.json())
   }
 
+  async function loadComments() {
+    const res = await fetch('/api/comments?admin=true')
+    if (res.ok) setComments(await res.json())
+  }
+
+  async function handleCommentDelete(id: string) {
+    if (!confirm('Delete this comment?')) return
+    try {
+      const res = await fetch(`/api/comments/${id}`, {
+        method: 'DELETE',
+        headers: { 'x-admin-password': pwRef.current },
+      })
+      if (!res.ok) {
+        const errBody = await res.json().catch(() => ({}))
+        throw new Error(errBody.error ?? 'Failed to delete comment')
+      }
+      setComments(current => current.filter(comment => comment.id !== id))
+    } catch (err) {
+      alert(`Error deleting comment: ${err instanceof Error ? err.message : 'Unknown error'}`)
+    }
+  }
+
   function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0] ?? null
+    const files = Array.from(e.target.files ?? [])
     setForm(f => ({
       ...f,
-      imageFile: file,
-      imagePreview: file ? URL.createObjectURL(file) : null,
+      imageFiles: files,
+      imagePreview: files[0] ? URL.createObjectURL(files[0]) : null,
     }))
+  }
+
+  function startEdit(log: CoffeeLog) {
+    setEditingId(log.id)
+    setOriginalMediaUrls(log.media_urls ?? (log.image_url ? [log.image_url] : null))
+    setForm({
+      name: log.name,
+      roast: log.roast,
+      origin: log.origin ?? '',
+      region: log.region ?? '',
+      processing_method: log.processing_method ?? '',
+      notes: log.notes ?? '',
+      rating: log.rating ?? 0,
+      drink_type: log.drink_type ?? '',
+      temperature: log.temperature ?? '',
+      brew_location_type: log.brew_location_type ?? 'Coffee Shop',
+      location_name: log.location_name ?? '',
+      location_link: log.location_link ?? '',
+      imageFiles: [],
+      imagePreview: log.image_url ?? log.media_urls?.[0] ?? null,
+    })
+  }
+
+  function cancelEdit() {
+    setEditingId(null)
+    setForm(EMPTY_FORM)
+    if (fileRef.current) fileRef.current.value = ''
   }
 
   async function handleSubmit(e: FormEvent) {
@@ -137,48 +192,69 @@ export default function AdminPage() {
 
     try {
       let imageUrl: string | null = null
+      let mediaUrls: string[] = []
 
-      if (form.imageFile) {
+      if (form.imageFiles.length > 0) {
         const fd = new FormData()
-        fd.append('file', form.imageFile)
+        form.imageFiles.forEach(file => fd.append('file', file))
         const upRes = await fetch('/api/upload', {
           method: 'POST',
           headers: { 'x-admin-password': pwRef.current },
           body: fd,
         })
-        if (!upRes.ok) throw new Error('Image upload failed')
-        const { url } = await upRes.json()
-        imageUrl = url
+        if (!upRes.ok) throw new Error('Media upload failed')
+        const { urls } = await upRes.json()
+        mediaUrls = Array.isArray(urls) ? urls : []
+        imageUrl = mediaUrls[0] ?? null
       }
 
-      const res = await fetch('/api/coffees', {
-        method: 'POST',
+      const url = editingId ? `/api/coffees/${editingId}` : '/api/coffees'
+      const method = editingId ? 'PATCH' : 'POST'
+      const payload: any = {
+        name: form.name.trim(),
+        roast: form.roast,
+        origin: form.origin.trim() || null,
+        region: form.region.trim() || null,
+        processing_method: form.processing_method || null,
+        notes: form.notes.trim() || null,
+        rating: form.rating || null,
+        drink_type: form.drink_type || null,
+        temperature: form.temperature || null,
+        brew_location_type: form.brew_location_type || null,
+        location_name: form.location_name.trim() || null,
+        location_link: form.location_link.trim() || null,
+      }
+
+      if (form.imageFiles.length > 0) {
+        payload.image_url = imageUrl
+        payload.media_urls = mediaUrls.length > 0 ? mediaUrls : null
+      }
+
+      if (!editingId && form.imageFiles.length === 0) {
+        payload.image_url = null
+      }
+
+      const res = await fetch(url, {
+        method,
         headers: {
           'Content-Type': 'application/json',
           'x-admin-password': pwRef.current,
         },
-        body: JSON.stringify({
-          name: form.name.trim(),
-          roast: form.roast,
-          origin: form.origin.trim() || null,
-          region: form.region.trim() || null,
-          processing_method: form.processing_method || null,
-          notes: form.notes.trim() || null,
-          rating: form.rating || null,
-          drink_type: form.drink_type || null,
-          brew_location_type: form.brew_location_type || null,
-          location_name: form.location_name.trim() || null,
-          location_link: form.location_link.trim() || null,
-          image_url: imageUrl,
-        }),
+        body: JSON.stringify(payload),
       })
 
       if (!res.ok) {
         const errBody = await res.json().catch(() => ({}))
         throw new Error(errBody.error ?? errBody.hint ?? errBody.details ?? 'Failed to save coffee log')
       }
-      const newLog: CoffeeLog = await res.json()
-      setLogs(l => [newLog, ...l])
+      const updatedLog: CoffeeLog = await res.json()
+      if (editingId) {
+        setLogs(l => l.map(log => log.id === updatedLog.id ? updatedLog : log))
+      } else {
+        setLogs(l => [updatedLog, ...l])
+      }
+      setEditingId(null)
+      setOriginalMediaUrls(null)
       setForm(EMPTY_FORM)
       if (fileRef.current) fileRef.current.value = ''
     } catch (err) {
@@ -258,16 +334,19 @@ export default function AdminPage() {
         {/* ── Log form ─────────────────────────────────── */}
         <section className="bg-white rounded-2xl shadow-sm border border-amber-50 p-6">
           <h2 className="font-semibold text-gray-800 mb-6 flex items-center gap-2">
-            <Plus size={17} className="text-amber-700" /> Log a Coffee
+            {editingId ? (
+              <><Pencil size={17} className="text-amber-700" /> Edit Coffee</>
+            ) : (
+              <><Plus size={17} className="text-amber-700" /> Log a Coffee</>
+            )}
           </h2>
 
           <form onSubmit={handleSubmit} className="space-y-8">
 
             {/* Section 1 — Rating */}
-            <Section icon={<Star size={14} />} title="Rating">
-              <StarRating
-                value={form.rating}
-                interactive
+            <Section icon={<Bean size={14} />} title="Rating">
+              <CoffeeBeanRating
+                rating={form.rating}
                 onChange={v => set('rating', v)}
               />
             </Section>
@@ -357,6 +436,20 @@ export default function AdminPage() {
               </div>
 
               <div>
+                <label className={labelCls}>Temperature</label>
+                <select
+                  value={form.temperature}
+                  onChange={e => set('temperature', e.target.value)}
+                  className={inputCls}
+                >
+                  <option value="">— Select —</option>
+                  <option value="Hot">Hot</option>
+                  <option value="Iced">Iced</option>
+                  <option value="Cold Brew">Cold Brew</option>
+                </select>
+              </div>
+
+              <div>
                 <label className={labelCls}>Brew Location</label>
                 <div className="flex gap-3 mt-1">
                   {['Coffee Shop', 'Homemade'].map(opt => (
@@ -384,7 +477,9 @@ export default function AdminPage() {
 
               <div>
                 <label className={labelCls}>
-                  {form.brew_location_type === 'Coffee Shop' ? 'Shop Name' : 'Location'}
+                  {form.brew_location_type === 'Coffee Shop'
+                    ? 'Shop Name'
+                    : 'Location (optional)'}
                 </label>
                 <input
                   value={form.location_name}
@@ -398,16 +493,18 @@ export default function AdminPage() {
                 />
               </div>
 
-              <div>
-                <label className={labelCls}>Google Maps Link</label>
-                <input
-                  type="url"
-                  value={form.location_link}
-                  onChange={e => set('location_link', e.target.value)}
-                  placeholder="https://maps.google.com/..."
-                  className={inputCls}
-                />
-              </div>
+              {form.brew_location_type === 'Coffee Shop' && (
+                <div>
+                  <label className={labelCls}>Google Maps Link</label>
+                  <input
+                    type="text"
+                    value={form.location_link}
+                    onChange={e => set('location_link', e.target.value)}
+                    placeholder="https://maps.google.com/..."
+                    className={inputCls}
+                  />
+                </div>
+              )}
             </Section>
 
             {/* Section 4 — Media */}
@@ -417,7 +514,7 @@ export default function AdminPage() {
                 onClick={() => fileRef.current?.click()}
               >
                 {form.imagePreview ? (
-                  form.imageFile?.type.startsWith('video/') ? (
+                  form.imageFiles[0]?.type.startsWith('video/') ? (
                     <video
                       src={form.imagePreview}
                       autoPlay
@@ -439,28 +536,44 @@ export default function AdminPage() {
                     <span className="text-sm">Click to upload a photo or video</span>
                   </div>
                 )}
+                {form.imageFiles.length > 1 && (
+                  <p className="mt-3 text-xs text-gray-500">{form.imageFiles.length} files selected</p>
+                )}
               </div>
               <input
                 ref={fileRef}
                 type="file"
                 accept="image/*,video/*"
                 className="hidden"
+                multiple
                 onChange={handleFileChange}
               />
             </Section>
 
             {formError && <p className="text-red-500 text-sm">{formError}</p>}
 
-            <button
-              type="submit"
-              disabled={submitting}
-              className="bg-amber-800 hover:bg-amber-900 disabled:opacity-50 text-white rounded-lg px-6 py-2.5 text-sm font-medium flex items-center gap-2 transition-colors"
-            >
-              {submitting
-                ? <><Loader2 size={15} className="animate-spin" /> Saving…</>
-                : <><Plus size={15} /> Add Coffee</>
-              }
-            </button>
+            <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+              <button
+                type="submit"
+                disabled={submitting}
+                className="bg-amber-800 hover:bg-amber-900 disabled:opacity-50 text-white rounded-lg px-6 py-2.5 text-sm font-medium flex items-center gap-2 transition-colors"
+              >
+                {submitting ? (
+                  <><Loader2 size={15} className="animate-spin" /> {editingId ? 'Updating…' : 'Saving…'}</>
+                ) : (
+                  <>{editingId ? <Pencil size={15} /> : <Plus size={15} />} {editingId ? 'Update Coffee' : 'Add Coffee'}</>
+                )}
+              </button>
+              {editingId && (
+                <button
+                  type="button"
+                  onClick={cancelEdit}
+                  className="rounded-lg border border-slate-200 bg-white px-6 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 transition-colors"
+                >
+                  Cancel
+                </button>
+              )}
+            </div>
           </form>
         </section>
 
@@ -502,7 +615,7 @@ export default function AdminPage() {
                       )}
                     </div>
                     {log.rating != null && (
-                      <div className="mt-1"><StarRating value={log.rating} /></div>
+                      <div className="mt-1"><CoffeeBeanRating rating={log.rating} /></div>
                     )}
                     {(log.origin || log.location_name) && (
                       <p className="text-xs text-gray-400 mt-0.5 flex items-center gap-1">
@@ -511,12 +624,62 @@ export default function AdminPage() {
                       </p>
                     )}
                   </div>
+                  <div className="flex items-center gap-3">
+                    <button
+                      onClick={() => startEdit(log)}
+                      className="text-gray-400 hover:text-amber-700 transition-colors shrink-0 mt-0.5"
+                      title="Edit"
+                    >
+                      <Pencil size={16} />
+                    </button>
+                    <button
+                      onClick={() => handleDelete(log.id)}
+                      className="text-gray-300 hover:text-red-400 transition-colors shrink-0 mt-0.5"
+                      title="Delete"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+
+        {/* ── Manage comments ──────────────────────────────────── */}
+        <section className="bg-white rounded-2xl shadow-sm border border-amber-50 p-6">
+          <h2 className="font-semibold text-gray-700 mb-4">Manage Comments</h2>
+          {comments.length === 0 ? (
+            <p className="text-gray-400 text-sm text-center py-10">No comments available.</p>
+          ) : (
+            <ul className="space-y-3">
+              {comments.map(comment => (
+                <li
+                  key={comment.id}
+                  className="rounded-xl border border-slate-100 bg-white p-4 flex flex-col sm:flex-row sm:items-center gap-4"
+                >
+                  <div className="flex-1 min-w-0">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-sm text-gray-900 truncate">{comment.reviewer_name}</p>
+                        <p className="text-xs text-gray-500 mt-1 truncate">
+                          {comment.rating}/10 · {new Date(comment.created_at).toLocaleDateString('en-US')}
+                        </p>
+                      </div>
+                      <span className="text-xs font-medium text-amber-700 bg-amber-50 px-2.5 py-1 rounded-full">
+                        {comment.likes_count} likes
+                      </span>
+                    </div>
+                    <p className="mt-3 text-sm text-gray-700 break-words">{comment.comment_text}</p>
+                    <p className="mt-2 text-xs text-gray-400">Coffee ID: {comment.coffee_id}</p>
+                  </div>
                   <button
-                    onClick={() => handleDelete(log.id)}
-                    className="text-gray-300 hover:text-red-400 transition-colors shrink-0 mt-0.5"
-                    title="Delete"
+                    type="button"
+                    onClick={() => handleCommentDelete(comment.id)}
+                    className="self-start sm:self-auto text-gray-300 hover:text-red-500 transition-colors"
+                    title="Delete comment"
                   >
-                    <Trash2 size={16} />
+                    <Trash2 size={18} />
                   </button>
                 </li>
               ))}

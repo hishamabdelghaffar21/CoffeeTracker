@@ -1,6 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
 import { Coffee } from 'lucide-react'
-import Link from 'next/link'
 import Gallery from '@/components/Gallery'
 import { CoffeeLog } from '@/lib/types'
 
@@ -27,11 +26,11 @@ export default async function HomePage() {
         <div className="max-w-5xl mx-auto px-4 py-4 flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <Coffee className="text-amber-800" size={26} />
-            <span className="text-xl font-bold text-amber-900 tracking-tight">CoffeeTracker</span>
+            <div>
+              <p className="text-xl font-bold text-amber-900 tracking-tight">CoffeeTracker</p>
+              <p className="text-xs uppercase tracking-[0.25em] text-gray-500">Gallery</p>
+            </div>
           </div>
-          <Link href="/admin" className="text-xs text-amber-700 hover:text-amber-900 font-medium transition-colors">
-            Admin →
-          </Link>
         </div>
       </header>
       <section className="max-w-5xl mx-auto px-4 py-10">

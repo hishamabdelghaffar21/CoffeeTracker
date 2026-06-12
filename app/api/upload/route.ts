@@ -11,20 +11,26 @@ export async function POST(req: NextRequest) {
   }
 
   const form = await req.formData()
-  const file = form.get('file') as File | null
-  if (!file) return NextResponse.json({ error: 'No file provided' }, { status: 400 })
-
-  const ext = file.name.split('.').pop() ?? 'jpg'
-  const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
-  const buffer = Buffer.from(await file.arrayBuffer())
+  const files = form.getAll('file') as File[]
+  if (!files.length) return NextResponse.json({ error: 'No files provided' }, { status: 400 })
 
   const sb = createServiceClient()
-  const { error } = await sb.storage
-    .from('coffee-images')
-    .upload(path, buffer, { contentType: file.type })
+  const urls: string[] = []
 
-  if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+  for (const file of files) {
+    const ext = file.name.split('.').pop() ?? 'jpg'
+    const path = `${Date.now()}-${Math.random().toString(36).slice(2)}.${ext}`
+    const buffer = Buffer.from(await file.arrayBuffer())
 
-  const { data: { publicUrl } } = sb.storage.from('coffee-images').getPublicUrl(path)
-  return NextResponse.json({ url: publicUrl })
+    const { error } = await sb.storage
+      .from('coffee-images')
+      .upload(path, buffer, { contentType: file.type })
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 })
+
+    const { data: { publicUrl } } = sb.storage.from('coffee-images').getPublicUrl(path)
+    urls.push(publicUrl)
+  }
+
+  return NextResponse.json({ urls })
 }

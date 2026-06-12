@@ -1,7 +1,7 @@
 import { Coffee, MapPin } from 'lucide-react'
 import { CoffeeLog } from '@/lib/types'
 import { isVideo } from '@/lib/media'
-import StarRating from './StarRating'
+import CoffeeBeanRating from './CoffeeBeanRating'
 
 const ROAST_COLORS: Record<string, string> = {
   Light: 'bg-amber-100 text-amber-800',
@@ -16,32 +16,36 @@ interface Props {
 
 export default function CoffeeCard({ log, onClick }: Props) {
   const roastClass = ROAST_COLORS[log.roast] ?? 'bg-gray-100 text-gray-700'
+  const mediaUrls = log.media_urls?.length ? log.media_urls : log.image_url ? [log.image_url] : []
+  const thumbnailUrl = mediaUrls[0]
+  const displayRating = log.rating != null ? (log.rating <= 5 ? log.rating * 2 : log.rating) : 0
 
   return (
     <button
       onClick={onClick}
       className="group text-left bg-white rounded-2xl shadow-sm border border-amber-50 overflow-hidden hover:shadow-md transition-all duration-200 hover:-translate-y-0.5 w-full"
     >
-      <div className="aspect-video bg-amber-50 flex items-center justify-center overflow-hidden">
-        {log.image_url ? (
-          isVideo(log.image_url) ? (
+      <div className="relative aspect-video overflow-hidden">
+        {thumbnailUrl ? (
+          isVideo(thumbnailUrl) ? (
             <video
-              src={log.image_url}
-              autoPlay
-              loop
+              src={thumbnailUrl}
               muted
+              loop
               playsInline
               className="w-full h-full object-cover"
             />
           ) : (
             <img
-              src={log.image_url}
-              alt={log.name}
-              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              src={thumbnailUrl}
+              alt={`${log.name} thumbnail`}
+              className="w-full h-full object-cover"
             />
           )
         ) : (
-          <Coffee size={40} className="text-amber-200" />
+          <div className="h-full w-full flex items-center justify-center bg-amber-50">
+            <Coffee size={40} className="text-amber-200" />
+          </div>
         )}
       </div>
       <div className="p-4 space-y-2">
@@ -54,7 +58,7 @@ export default function CoffeeCard({ log, onClick }: Props) {
         {log.drink_type && (
           <p className="text-xs text-amber-700 font-medium">{log.drink_type}</p>
         )}
-        {log.rating != null && <StarRating value={log.rating} />}
+        {log.rating != null && <CoffeeBeanRating rating={displayRating} />}
         {(log.origin || log.region) && (
           <p className="text-xs text-gray-400">
             {[log.origin, log.region].filter(Boolean).join(' · ')}

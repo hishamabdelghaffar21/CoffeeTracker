@@ -41,10 +41,12 @@ export async function POST(req: NextRequest) {
     notes:               body.notes               ?? null,
     rating:              body.rating              ?? null,
     drink_type:          body.drink_type          ?? null,
+    temperature:         body.temperature         ?? null,
     brew_location_type:  body.brew_location_type  ?? null,
     location_name:       body.location_name       ?? null,
     location_link:       body.location_link       ?? null,
     image_url:           body.image_url           ?? null,
+    media_urls:          body.media_urls          ?? null,
   }
 
   const { data, error } = await sb
